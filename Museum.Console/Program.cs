@@ -1,81 +1,77 @@
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Museum.Common;
+using Museum.Infrastructure;
+using Museum.Infrastructure.Models;
+using Museum.Infrastructure.Repositories;
 
 Console.OutputEncoding = Encoding.UTF8;
 
-var service = new CrudServiceAsync<Painting>("paintings.json");
+using var context = new MuseumContext();
+await context.Database.MigrateAsync();
 
-Console.WriteLine("=== Паралельне створення ===");
-await Parallel.ForAsync(0, 1000, async (i, token) =>
+var halls = new CrudServiceAsync<HallModel>(new MuseumRepository<HallModel>(context));
+var paintings = new CrudServiceAsync<PaintingModel>(new MuseumRepository<PaintingModel>(context));
+var sculptures = new CrudServiceAsync<SculptureModel>(new MuseumRepository<SculptureModel>(context));
+var cards = new CrudServiceAsync<InventoryCardModel>(new MuseumRepository<InventoryCardModel>(context));
+
+Console.WriteLine("=== Create ===");
+var hall = new HallModel { Name = "Українське мистецтво", Floor = 1, Capacity = 40 };
+await halls.CreateAsync(hall);
+
+for (int i = 1; i <= 5; i++)
 {
-    await service.CreateAsync(Painting.CreateNew());
-});
-Console.WriteLine($"Створено картин: {service.Count()}");
-
-Console.WriteLine("\n=== LINQ: мінімум, максимум, середнє ===");
-Console.WriteLine($"Ціна:   {service.Min(p => p.Price)} / {service.Max(p => p.Price)} / {service.Average(p => p.Price):F2}");
-Console.WriteLine($"Рік:    {service.Min(p => p.Year)} / {service.Max(p => p.Year)} / {service.Average(p => p.Year):F2}");
-Console.WriteLine($"Ширина: {service.Min(p => p.Width)} / {service.Max(p => p.Width)} / {service.Average(p => p.Width):F2}");
-Console.WriteLine($"Висота: {service.Min(p => p.Height)} / {service.Max(p => p.Height)} / {service.Average(p => p.Height):F2}");
-
-Console.WriteLine("\n=== Пагінація: сторінка 2, по 5 елементів ===");
-foreach (var item in await service.ReadAllAsync(2, 5))
-    Console.WriteLine(item);
-
-Console.WriteLine("\n=== Read, Update, Remove ===");
-var painting = service.First();
-painting.ChangePrice(999999);
-Console.WriteLine($"Оновлено: {await service.UpdateAsync(painting)}");
-Console.WriteLine(await service.ReadAsync(painting.Id));
-Console.WriteLine($"Видалено: {await service.RemoveAsync(painting)}");
-Console.WriteLine($"Залишилось картин: {service.Count()}");
-
-Console.WriteLine("\n=== Збереження у файл ===");
-Console.WriteLine($"Збережено: {await service.SaveAsync()}");
-Console.WriteLine($"Файл {service.FilePath}, розмір {new FileInfo(service.FilePath).Length} байт");
-
-Console.WriteLine("\n=== lock ===");
-int visitors = 0;
-object locker = new();
-Parallel.For(0, 1000, i =>
-{
-    lock (locker)
+    var painting = new PaintingModel
     {
-        visitors++;
-    }
-});
-Console.WriteLine($"Кількість відвідувачів: {visitors}");
-
-Console.WriteLine("\n=== Semaphore ===");
-using var semaphore = new Semaphore(2, 2);
-var threads = new List<Thread>();
-for (int i = 1; i <= 4; i++)
-{
-    int number = i;
-    var thread = new Thread(() =>
-    {
-        semaphore.WaitOne();
-        Console.WriteLine($"Група {number} зайшла до залу");
-        Thread.Sleep(200);
-        Console.WriteLine($"Група {number} вийшла із залу");
-        semaphore.Release();
-    });
-    threads.Add(thread);
-    thread.Start();
+        Title = $"Картина {i}",
+        Artist = $"Художник {i}",
+        Year = 1850 + i * 10,
+        Technique = "олія",
+        Width = 60 + i * 10,
+        Height = 40 + i * 10,
+        Price = 10000 * i,
+        Hall = hall
+    };
+    await paintings.CreateAsync(painting);
+    await cards.CreateAsync(new InventoryCardModel { Number = $"К-{i}", Condition = "добрий", Exhibit = painting });
 }
-foreach (var thread in threads)
-    thread.Join();
 
-Console.WriteLine("\n=== AutoResetEvent ===");
-using var museumOpened = new AutoResetEvent(false);
-var visitor = new Thread(() =>
+var sculpture = new SculptureModel
 {
-    Console.WriteLine("Відвідувач чекає на відкриття музею");
-    museumOpened.WaitOne();
-    Console.WriteLine("Відвідувач зайшов до музею");
-});
-visitor.Start();
-Thread.Sleep(200);
-Console.WriteLine("Музей відкрито");
-museumOpened.Set();
-visitor.Join();
+    Title = "Кобзар",
+    Sculptor = "Іван Петренко",
+    Year = 1925,
+    Material = "бронза",
+    Weight = 45,
+    Price = 80000,
+    Hall = hall
+};
+await sculptures.CreateAsync(sculpture);
+await cards.CreateAsync(new InventoryCardModel { Number = "С-1", Condition = "задовільний", Exhibit = sculpture });
+Console.WriteLine($"Збережено в БД: {await halls.SaveAsync()}");
+
+Console.WriteLine("\n=== ReadAll ===");
+foreach (var h in await halls.ReadAllAsync())
+    Console.WriteLine($"Зал \"{h.Name}\", поверх {h.Floor}, експонатів: {h.Exhibits.Count}");
+foreach (var p in await paintings.ReadAllAsync())
+    Console.WriteLine($"{p.Title}, {p.Artist}, {p.Year} р., {p.Price} грн, картка {p.InventoryCard?.Number}");
+foreach (var s in await sculptures.ReadAllAsync())
+    Console.WriteLine($"{s.Title}, {s.Sculptor}, {s.Year} р., {s.Material}, картка {s.InventoryCard?.Number}");
+
+Console.WriteLine("\n=== Пагінація: сторінка 2, по 2 елементи ===");
+foreach (var p in await paintings.ReadAllAsync(2, 2))
+    Console.WriteLine(p.Title);
+
+Console.WriteLine("\n=== Update ===");
+sculpture.Price = 95000;
+await sculptures.UpdateAsync(sculpture);
+await sculptures.SaveAsync();
+var updated = await sculptures.ReadAsync(sculpture.Id);
+Console.WriteLine($"{updated?.Title}: нова ціна {updated?.Price} грн");
+
+Console.WriteLine("\n=== Remove ===");
+var last = (await paintings.ReadAllAsync()).Last();
+await paintings.RemoveAsync(last);
+await paintings.SaveAsync();
+Console.WriteLine($"Видалено: {last.Title}");
+Console.WriteLine($"Залишилось картин: {(await paintings.ReadAllAsync()).Count()}");
