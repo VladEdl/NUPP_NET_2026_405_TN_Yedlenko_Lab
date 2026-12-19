@@ -3,63 +3,79 @@ using Museum.Common;
 
 Console.OutputEncoding = Encoding.UTF8;
 
-var exhibits = new CrudService<Exhibit>();
-var halls = new CrudService<Hall>();
-var cards = new CrudService<InventoryCard>();
+var service = new CrudServiceAsync<Painting>("paintings.json");
 
-var painting = new Painting
+Console.WriteLine("=== Паралельне створення ===");
+await Parallel.ForAsync(0, 1000, async (i, token) =>
 {
-    Title = "Козак Мамай",
-    Artist = "Невідомий майстер",
-    Year = 1850,
-    Technique = "олія",
-    Width = 90,
-    Height = 70,
-    Price = 120000
-};
-var sculpture = new Sculpture
+    await service.CreateAsync(Painting.CreateNew());
+});
+Console.WriteLine($"Створено картин: {service.Count()}");
+
+Console.WriteLine("\n=== LINQ: мінімум, максимум, середнє ===");
+Console.WriteLine($"Ціна:   {service.Min(p => p.Price)} / {service.Max(p => p.Price)} / {service.Average(p => p.Price):F2}");
+Console.WriteLine($"Рік:    {service.Min(p => p.Year)} / {service.Max(p => p.Year)} / {service.Average(p => p.Year):F2}");
+Console.WriteLine($"Ширина: {service.Min(p => p.Width)} / {service.Max(p => p.Width)} / {service.Average(p => p.Width):F2}");
+Console.WriteLine($"Висота: {service.Min(p => p.Height)} / {service.Max(p => p.Height)} / {service.Average(p => p.Height):F2}");
+
+Console.WriteLine("\n=== Пагінація: сторінка 2, по 5 елементів ===");
+foreach (var item in await service.ReadAllAsync(2, 5))
+    Console.WriteLine(item);
+
+Console.WriteLine("\n=== Read, Update, Remove ===");
+var painting = service.First();
+painting.ChangePrice(999999);
+Console.WriteLine($"Оновлено: {await service.UpdateAsync(painting)}");
+Console.WriteLine(await service.ReadAsync(painting.Id));
+Console.WriteLine($"Видалено: {await service.RemoveAsync(painting)}");
+Console.WriteLine($"Залишилось картин: {service.Count()}");
+
+Console.WriteLine("\n=== Збереження у файл ===");
+Console.WriteLine($"Збережено: {await service.SaveAsync()}");
+Console.WriteLine($"Файл {service.FilePath}, розмір {new FileInfo(service.FilePath).Length} байт");
+
+Console.WriteLine("\n=== lock ===");
+int visitors = 0;
+object locker = new();
+Parallel.For(0, 1000, i =>
 {
-    Title = "Кобзар",
-    Sculptor = "Іван Петренко",
-    Year = 1925,
-    Material = "бронза",
-    Weight = 45,
-    Price = 80000
-};
-var hall = new Hall { Name = "Українське мистецтво", Floor = 1, Capacity = 40 };
-var card = new InventoryCard { ExhibitId = painting.Id, Number = "ІН-001", Condition = "добрий" };
+    lock (locker)
+    {
+        visitors++;
+    }
+});
+Console.WriteLine($"Кількість відвідувачів: {visitors}");
 
-Console.WriteLine("=== Create ===");
-exhibits.Create(painting);
-exhibits.Create(sculpture);
-halls.Create(hall);
-cards.Create(card);
-PrintAll(exhibits);
-PrintAll(halls);
-PrintAll(cards);
-
-Console.WriteLine("\n=== Read ===");
-Console.WriteLine(exhibits.Read(painting.Id));
-
-Console.WriteLine("\n=== Update ===");
-painting.PriceChanged += (exhibit, oldPrice) =>
-    Console.WriteLine($"Подія: ціна \"{exhibit.Title}\" змінилась з {oldPrice} на {exhibit.Price} грн");
-painting.ChangePrice(150000);
-exhibits.Update(painting);
-PrintAll(exhibits);
-
-Console.WriteLine("\n=== Методи ===");
-Console.WriteLine($"Площа картини: {painting.GetArea()} кв. см");
-Console.WriteLine($"Вік картини (статичний метод): {Exhibit.GetAge(painting)} років");
-Console.WriteLine($"Метод розширення: {sculpture.Title} - {sculpture.GetCentury()}");
-Console.WriteLine($"Статичне поле: створено експонатів - {Exhibit.CreatedCount}");
-
-Console.WriteLine("\n=== Remove ===");
-exhibits.Remove(sculpture);
-PrintAll(exhibits);
-
-static void PrintAll<T>(ICrudService<T> service)
+Console.WriteLine("\n=== Semaphore ===");
+using var semaphore = new Semaphore(2, 2);
+var threads = new List<Thread>();
+for (int i = 1; i <= 4; i++)
 {
-    foreach (var item in service.ReadAll())
-        Console.WriteLine(item);
+    int number = i;
+    var thread = new Thread(() =>
+    {
+        semaphore.WaitOne();
+        Console.WriteLine($"Група {number} зайшла до залу");
+        Thread.Sleep(200);
+        Console.WriteLine($"Група {number} вийшла із залу");
+        semaphore.Release();
+    });
+    threads.Add(thread);
+    thread.Start();
 }
+foreach (var thread in threads)
+    thread.Join();
+
+Console.WriteLine("\n=== AutoResetEvent ===");
+using var museumOpened = new AutoResetEvent(false);
+var visitor = new Thread(() =>
+{
+    Console.WriteLine("Відвідувач чекає на відкриття музею");
+    museumOpened.WaitOne();
+    Console.WriteLine("Відвідувач зайшов до музею");
+});
+visitor.Start();
+Thread.Sleep(200);
+Console.WriteLine("Музей відкрито");
+museumOpened.Set();
+visitor.Join();

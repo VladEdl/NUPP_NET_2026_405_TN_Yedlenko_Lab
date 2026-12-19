@@ -20,4 +20,20 @@ public class Painting : Exhibit
     {
         return $"Картина \"{Title}\", {Artist}, {Year} р., {Technique}, {Width}x{Height} см, {Price} грн";
     }
+
+    // статичний метод
+    public static Painting CreateNew()
+    {
+        int number = Random.Shared.Next(1, 10000);
+        return new Painting
+        {
+            Title = $"Картина {number}",
+            Artist = $"Художник {Random.Shared.Next(1, 100)}",
+            Year = Random.Shared.Next(1600, 2026),
+            Technique = "олія",
+            Width = Random.Shared.Next(20, 300),
+            Height = Random.Shared.Next(20, 300),
+            Price = Random.Shared.Next(1000, 500000)
+        };
+    }
 }

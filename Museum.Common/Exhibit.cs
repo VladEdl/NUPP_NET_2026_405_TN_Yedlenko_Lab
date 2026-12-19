@@ -26,7 +26,7 @@ public abstract class Exhibit : IEntity
     protected Exhibit()
     {
         Id = Guid.NewGuid();
-        CreatedCount++;
+        Interlocked.Increment(ref CreatedCount);
     }
 
     // метод
