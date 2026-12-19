@@ -1,9 +1,10 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Museum.Infrastructure.Models;
 
 namespace Museum.Infrastructure;
 
-public class MuseumContext : DbContext
+public class MuseumContext : IdentityDbContext<User>
 {
     public DbSet<HallModel> Halls => Set<HallModel>();
     public DbSet<ExhibitModel> Exhibits => Set<ExhibitModel>();
