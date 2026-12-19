@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Museum.Common\Museum.Common.csproj" />
+    <ProjectReference Include="..\Museum.Infrastructure\Museum.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

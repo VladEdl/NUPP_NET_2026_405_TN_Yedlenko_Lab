@@ -1,86 +1,50 @@
-using System.Collections;
-using System.Collections.Concurrent;
-using System.Text.Json;
-
 namespace Museum.Common;
 
-public class CrudServiceAsync<T> : ICrudServiceAsync<T> where T : IEntity
+public class CrudServiceAsync<T> : ICrudServiceAsync<T> where T : class
 {
-    private readonly ConcurrentDictionary<Guid, T> _items = new();
-    private readonly SemaphoreSlim _fileLock = new(1, 1);
+    private readonly IRepository<T> _repository;
 
-    public string FilePath { get; }
-
-    public CrudServiceAsync(string filePath)
+    public CrudServiceAsync(IRepository<T> repository)
     {
-        FilePath = filePath;
+        _repository = repository;
     }
 
-    public Task<bool> CreateAsync(T element)
+    public async Task<bool> CreateAsync(T element)
     {
-        return Task.FromResult(_items.TryAdd(element.Id, element));
+        await _repository.AddAsync(element);
+        return true;
     }
 
-    public Task<T> ReadAsync(Guid id)
+    public async Task<T?> ReadAsync(Guid id)
     {
-        if (!_items.TryGetValue(id, out var element))
-            throw new KeyNotFoundException("Елемент не знайдено");
-        return Task.FromResult(element);
+        return await _repository.GetByIdAsync(id);
     }
 
-    public Task<IEnumerable<T>> ReadAllAsync()
+    public async Task<IEnumerable<T>> ReadAllAsync()
     {
-        return Task.FromResult<IEnumerable<T>>(_items.Values);
+        return await _repository.GetAllAsync();
     }
 
-    public Task<IEnumerable<T>> ReadAllAsync(int page, int amount)
+    public async Task<IEnumerable<T>> ReadAllAsync(int page, int amount)
     {
-        IEnumerable<T> result = _items.Values
-            .OrderBy(x => x.Id)
-            .Skip((page - 1) * amount)
-            .Take(amount)
-            .ToList();
-        return Task.FromResult(result);
+        var items = await _repository.GetAllAsync();
+        return items.Skip((page - 1) * amount).Take(amount);
     }
 
-    public Task<bool> UpdateAsync(T element)
+    public async Task<bool> UpdateAsync(T element)
     {
-        if (!_items.TryGetValue(element.Id, out var current))
-            return Task.FromResult(false);
-        return Task.FromResult(_items.TryUpdate(element.Id, element, current));
+        await _repository.Update(element);
+        return true;
     }
 
-    public Task<bool> RemoveAsync(T element)
+    public async Task<bool> RemoveAsync(T element)
     {
-        return Task.FromResult(_items.TryRemove(element.Id, out _));
+        await _repository.Delete(element);
+        return true;
     }
 
     public async Task<bool> SaveAsync()
     {
-        await _fileLock.WaitAsync();
-        try
-        {
-            await using var stream = File.Create(FilePath);
-            await JsonSerializer.SerializeAsync(stream, _items.Values);
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        finally
-        {
-            _fileLock.Release();
-        }
-    }
-
-    public IEnumerator<T> GetEnumerator()
-    {
-        return _items.Values.GetEnumerator();
-    }
-
-    IEnumerator IEnumerable.GetEnumerator()
-    {
-        return GetEnumerator();
+        return await _repository.SaveChangesAsync();
     }
 }
