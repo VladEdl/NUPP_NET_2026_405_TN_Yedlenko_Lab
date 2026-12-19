@@ -17,4 +17,14 @@ public class InventoryCard : IEntity
     {
         return $"Інвентарна картка {Number}, стан: {Condition}";
     }
+
+    // статичний метод
+    public static InventoryCard CreateNew()
+    {
+        return new InventoryCard
+        {
+            Number = $"ІН-{Random.Shared.Next(1, 10000)}",
+            Condition = "добрий"
+        };
+    }
 }

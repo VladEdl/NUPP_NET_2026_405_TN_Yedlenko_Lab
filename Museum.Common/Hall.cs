@@ -17,4 +17,15 @@ public class Hall : IEntity
     {
         return $"Зал \"{Name}\", поверх {Floor}, місткість {Capacity}";
     }
+
+    // статичний метод
+    public static Hall CreateNew()
+    {
+        return new Hall
+        {
+            Name = $"Зал {Random.Shared.Next(1, 100)}",
+            Floor = Random.Shared.Next(1, 4),
+            Capacity = Random.Shared.Next(10, 100)
+        };
+    }
 }
