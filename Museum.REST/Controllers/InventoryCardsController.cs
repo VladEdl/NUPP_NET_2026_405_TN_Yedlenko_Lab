@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Museum.Common;
 using Museum.Infrastructure.Models;
@@ -8,6 +9,7 @@ namespace Museum.REST.Controllers;
 
 [ApiController]
 [Route("api/inventory-cards")]
+[Authorize(Roles = $"{Roles.Visitor},{Roles.Curator},{Roles.Admin}")]
 public class InventoryCardsController : ControllerBase
 {
     private readonly ICrudServiceAsync<InventoryCardModel> _service;
@@ -34,6 +36,7 @@ public class InventoryCardsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = $"{Roles.Curator},{Roles.Admin}")]
     public async Task<ActionResult<InventoryCardDto>> Create(InventoryCardEditDto dto)
     {
         var card = new InventoryCardModel
@@ -49,6 +52,7 @@ public class InventoryCardsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = $"{Roles.Curator},{Roles.Admin}")]
     public async Task<IActionResult> Update(Guid id, InventoryCardEditDto dto)
     {
         var card = await _service.ReadAsync(id);
@@ -64,6 +68,7 @@ public class InventoryCardsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         var card = await _service.ReadAsync(id);

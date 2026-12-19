@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Museum.Common;
 using Museum.Infrastructure.Models;
@@ -34,6 +35,7 @@ public class HallsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = $"{Roles.Curator},{Roles.Admin}")]
     public async Task<ActionResult<HallDto>> Create(HallEditDto dto)
     {
         var hall = new HallModel
@@ -49,6 +51,7 @@ public class HallsController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = $"{Roles.Curator},{Roles.Admin}")]
     public async Task<IActionResult> Update(Guid id, HallEditDto dto)
     {
         var hall = await _service.ReadAsync(id);
@@ -64,6 +67,7 @@ public class HallsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         var hall = await _service.ReadAsync(id);
